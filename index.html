@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Agenda">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Agenda</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+html,body{margin:0;background:#09090a;color:#ece6de;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+.c{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center}
+img{width:120px;height:120px;border-radius:28px}
+p{color:#a9a39b;max-width:360px}
+form{width:100%;max-width:380px;text-align:left;margin-top:12px}
+label{display:block;font-size:12px;color:#a9a39b;margin:12px 0 5px;font-weight:600}
+input{width:100%;box-sizing:border-box;background:#1b1c1f;border:1px solid #34363c;border-radius:11px;padding:12px;color:#ece6de;font:inherit}
+button{width:100%;margin-top:16px;padding:14px;border-radius:12px;border:0;background:#f08a3c;color:#1a0d04;font-weight:800;font-size:15px}
+.e{color:#ff8f7c;font-size:13px;margin-top:10px}
+.dot{width:8px;height:8px;border-radius:50%;background:#f08a3c;display:inline-block;animation:b 1s infinite alternate;margin:0 3px}
+.dot:nth-child(2){animation-delay:.2s;background:#9a6cff}.dot:nth-child(3){animation-delay:.4s;background:#b0432b}
+@keyframes b{to{opacity:.2;transform:translateY(-4px)}}
+</style>
+</head>
+<body>
+<div class="c" id="boot"><img src="icon-192.png" alt=""><div style="margin-top:18px"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
+<script>
+(function () {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  // link de configuração: .../#api=LINK_DO_SERVIDOR&k=CHAVE (o que vem depois do # nunca sai do aparelho)
+  try {
+    var h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('api') && h.get('k')) { localStorage.setItem('mm_api', h.get('api')); localStorage.setItem('mm_key', h.get('k')); history.replaceState(null, '', location.pathname); }
+  } catch (e) {}
+  var API = localStorage.getItem('mm_api');
+  var boot = document.getElementById('boot');
+  function abrir(html) { document.open(); document.write(html); document.close(); }
+  function setup(msg) {
+    boot.innerHTML = '<img src="icon-192.png" alt=""><h2 style="margin:16px 0 4px">Agenda</h2><p>Primeira vez neste aparelho. Cole o link do servidor e a chave que apareceram na configuração do Google.</p>' +
+      '<form id="f"><label>Link do servidor</label><input id="api" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off" autocomplete="off" value="' + (API || '') + '">' +
+      '<label>Chave do app</label><input id="key" autocapitalize="off" autocomplete="off" value="' + (localStorage.getItem('mm_key') || '') + '"><button>Entrar</button>' + (msg ? '<div class="e">' + msg + '</div>' : '') + '</form>';
+    document.getElementById('f').onsubmit = function (e) {
+      e.preventDefault();
+      var a = document.getElementById('api').value.trim(), k = document.getElementById('key').value.trim();
+      if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(a)) return setup('O link precisa começar com https://script.google.com/');
+      localStorage.setItem('mm_api', a); localStorage.setItem('mm_key', k); API = a; carregar();
+    };
+  }
+  function carregar() {
+    var cache = localStorage.getItem('mm_app_html');
+    var ctl = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctl) ctl.abort(); }, cache ? 3500 : 20000);
+    fetch(API + '?action=app', ctl ? { signal: ctl.signal } : {}).then(function (r) { return r.json(); }).then(function (j) {
+      clearTimeout(t);
+      if (!j.html) throw new Error('Código do app não encontrado no Drive');
+      try { localStorage.setItem('mm_app_html', j.html); localStorage.setItem('mm_app_v', j.v); } catch (e) {}
+      abrir(j.html);
+    }).catch(function (e) {
+      clearTimeout(t);
+      if (cache) abrir(cache);
+      else setup('Não consegui falar com o servidor (' + (e.message || e) + '). Confere o link e a internet.');
+    });
+  }
+  if (!API) setup(); else carregar();
+})();
+</script>
+</body>
+</html>
